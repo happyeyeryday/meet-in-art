@@ -1,9 +1,7 @@
-export function mountSplash() {
+export function mountSplash(replay = false) {
   const param = new URLSearchParams(location.search).get('splash');
-  if (param === '0') { sessionStorage.setItem('mia.splash', '1'); return; }
   const force = param === '1' || param === 'shoot' || param === 'hold';
-  if (!force && sessionStorage.getItem('mia.splash')) return;
-  sessionStorage.setItem('mia.splash', '1');
+  if ((!force && !replay) || document.querySelector('.splash')) return;
 
   const el = document.createElement('div');
   el.className = 'splash';
@@ -48,6 +46,7 @@ export function mountSplash() {
   document.body.style.overflow = 'hidden';
 
   const finish = () => {
+    document.removeEventListener('keydown', onKey);
     document.body.style.overflow = '';
     el.classList.add('done');
     setTimeout(() => el.remove(), 750);
@@ -63,12 +62,13 @@ export function mountSplash() {
   el.querySelector('#splashEnter')?.addEventListener('click', shoot);
   el.querySelector('#splashSkip')?.addEventListener('click', finish);
   if (param === 'shoot' || param === 'hold') setTimeout(shoot, 900);
-  document.addEventListener('keydown', function onKey(e) {
+  function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape' || e.key === 'Enter') {
       document.removeEventListener('keydown', onKey);
       e.key === 'Escape' ? finish() : shoot();
     }
-  });
+  }
+  document.addEventListener('keydown', onKey);
 }
 
 function shutterSound() {

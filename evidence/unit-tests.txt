@@ -1,143 +1,172 @@
-Built dist/ using the Node.js TypeScript transformer; no package installation required.
 TAP version 13
-# Subtest: identical points have zero pose error
-ok 1 - identical points have zero pose error
+# Subtest: each painting has a valid target and only visible reference points
+ok 1 - each painting has a valid target and only visible reference points
   ---
-  duration_ms: 48.757585
+  duration_ms: 63.232669
+  type: 'test'
+  ...
+# Subtest: a profile compares framing without manufacturing an arm or eye score
+ok 2 - a profile compares framing without manufacturing an arm or eye score
+  ---
+  duration_ms: 72.241556
+  type: 'test'
+  ...
+# Subtest: a low confidence nose cannot produce face-position guidance
+ok 3 - a low confidence nose cannot produce face-position guidance
+  ---
+  duration_ms: 0.33974
+  type: 'test'
+  ...
+# Subtest: eye angle uses source dimensions and ignores foreshortened eyes
+ok 4 - eye angle uses source dimensions and ignores foreshortened eyes
+  ---
+  duration_ms: 0.837316
+  type: 'test'
+  ...
+# Subtest: retry maps coordinates back to the photo and excludes padding
+ok 5 - retry maps coordinates back to the photo and excludes padding
+  ---
+  duration_ms: 0.429971
+  type: 'test'
+  ...
+# Subtest: identical points have zero pose error
+ok 6 - identical points have zero pose error
+  ---
+  duration_ms: 14.738147
   type: 'test'
   ...
 # Subtest: translation changes composition, not pose
-ok 2 - translation changes composition, not pose
+ok 7 - translation changes composition, not pose
   ---
-  duration_ms: 55.767268
+  duration_ms: 0.393299
   type: 'test'
   ...
 # Subtest: uniform scaling changes apparent size, not pose
-ok 3 - uniform scaling changes apparent size, not pose
+ok 8 - uniform scaling changes apparent size, not pose
   ---
-  duration_ms: 0.39982
+  duration_ms: 0.262317
   type: 'test'
   ...
 # Subtest: different aspect ratios preserve physical geometry
-ok 4 - different aspect ratios preserve physical geometry
+ok 9 - different aspect ratios preserve physical geometry
   ---
-  duration_ms: 0.196241
+  duration_ms: 0.235629
   type: 'test'
   ...
 # Subtest: lower elbow yields a raise cue
-ok 5 - lower elbow yields a raise cue
+ok 10 - lower elbow yields a raise cue
   ---
-  duration_ms: 0.602454
+  duration_ms: 0.430818
   type: 'test'
   ...
 # Subtest: unreliable points do not produce false advice
-ok 6 - unreliable points do not produce false advice
+ok 11 - unreliable points do not produce false advice
   ---
-  duration_ms: 11.069747
+  duration_ms: 0.130493
   type: 'test'
   ...
 # Subtest: missing shoulders disable geometry
-ok 7 - missing shoulders disable geometry
+ok 12 - missing shoulders disable geometry
   ---
-  duration_ms: 0.543295
+  duration_ms: 0.067058
   type: 'test'
   ...
 # Subtest: insufficient visible arm points do not invent pose result
-ok 8 - insufficient visible arm points do not invent pose result
+ok 13 - insufficient visible arm points do not invent pose result
   ---
-  duration_ms: 1.283315
+  duration_ms: 0.047047
   type: 'test'
   ...
 # Subtest: mirroring twice restores points and keeps anatomical identity
-ok 9 - mirroring twice restores points and keeps anatomical identity
+ok 14 - mirroring twice restores points and keeps anatomical identity
   ---
-  duration_ms: 0.451632
+  duration_ms: 0.091688
   type: 'test'
   ...
 # Subtest: out-of-frame / nonfinite points are excluded
-ok 10 - out-of-frame / nonfinite points are excluded
+ok 15 - out-of-frame / nonfinite points are excluded
   ---
-  duration_ms: 0.302504
+  duration_ms: 0.058549
   type: 'test'
   ...
 # Subtest: no divide by zero with coincident shoulders
-ok 11 - no divide by zero with coincident shoulders
+ok 16 - no divide by zero with coincident shoulders
   ---
-  duration_ms: 0.119149
+  duration_ms: 0.041719
   type: 'test'
   ...
 # Subtest: change messages reflect actual results and missing data
-ok 12 - change messages reflect actual results and missing data
+ok 17 - change messages reflect actual results and missing data
   ---
-  duration_ms: 0.166881
+  duration_ms: 0.058348
   type: 'test'
   ...
 # Subtest: occluding a mismatched limb cannot claim an improvement
-ok 13 - occluding a mismatched limb cannot claim an improvement
+ok 18 - occluding a mismatched limb cannot claim an improvement
   ---
-  duration_ms: 1.221397
+  duration_ms: 0.207408
   type: 'test'
   ...
 # Subtest: two individually valid attempts need two shared arm joints
-ok 14 - two individually valid attempts need two shared arm joints
+ok 19 - two individually valid attempts need two shared arm joints
   ---
-  duration_ms: 0.162724
+  duration_ms: 0.095766
   type: 'test'
   ...
 # Subtest: white background contributes its actual share
-ok 15 - white background contributes its actual share
+ok 20 - white background contributes its actual share
   ---
-  duration_ms: 0.703824
+  duration_ms: 0.507114
   type: 'test'
   ...
 # Subtest: single-color images are accepted without inventing five colors
-ok 16 - single-color images are accepted without inventing five colors
+ok 21 - single-color images are accepted without inventing five colors
   ---
-  duration_ms: 0.160721
+  duration_ms: 0.113484
   type: 'test'
   ...
 # Subtest: palette proportions sum to one for multicolor data
-ok 17 - palette proportions sum to one for multicolor data
+ok 22 - palette proportions sum to one for multicolor data
   ---
-  duration_ms: 3.332246
+  duration_ms: 1.863412
   type: 'test'
   ...
 # Subtest: empty or malformed runtime inventory cannot pass
-ok 18 - empty or malformed runtime inventory cannot pass
+ok 23 - empty or malformed runtime inventory cannot pass
   ---
-  duration_ms: 0.299863
+  duration_ms: 0.160756
   type: 'test'
   ...
 # Subtest: valid inventory shape is accepted without claiming file or inference validation
-ok 19 - valid inventory shape is accepted without claiming file or inference validation
+ok 24 - valid inventory shape is accepted without claiming file or inference validation
   ---
-  duration_ms: 0.209181
+  duration_ms: 0.194527
   type: 'test'
   ...
 # Subtest: missing model entry and mixed runtime versions are rejected
-ok 20 - missing model entry and mixed runtime versions are rejected
+ok 25 - missing model entry and mixed runtime versions are rejected
   ---
-  duration_ms: 0.21459
+  duration_ms: 0.145308
   type: 'test'
   ...
 # Subtest: invalid hashes and lengths do not bypass inventory checking
-ok 21 - invalid hashes and lengths do not bypass inventory checking
+ok 26 - invalid hashes and lengths do not bypass inventory checking
   ---
-  duration_ms: 0.090505
+  duration_ms: 0.069402
   type: 'test'
   ...
 # Subtest: duplicate and escaping resource paths are rejected
-ok 22 - duplicate and escaping resource paths are rejected
+ok 27 - duplicate and escaping resource paths are rejected
   ---
-  duration_ms: 0.132437
+  duration_ms: 0.073983
   type: 'test'
   ...
-1..22
-# tests 22
+1..27
+# tests 27
 # suites 0
-# pass 22
+# pass 27
 # fail 0
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 138.682904
+# duration_ms 169.385136

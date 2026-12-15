@@ -7,7 +7,7 @@ export interface Artwork {
   focus: string; observation: string; observations: string[]; props: string[];
   reference: Points; frame: Frame; demo?: [string, string];
   country?: string; level?: 1 | 2 | 3; people?: string; museum?: string;
-  annotated?: boolean;
+  subject?: string;
 }
 export interface Swatch { hex: string; proportion: number }
 export interface Advice { kind: 'pose' | 'composition'; title: string; detail: string; joint?: number; magnitude: number }

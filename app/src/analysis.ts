@@ -1,6 +1,6 @@
 import type { Point, Points, Frame, Advice, Analysis } from './types.ts';
 
-export const ALGORITHM_VERSION = '1.0.0';
+export const ALGORITHM_VERSION = '1.1.0';
 export const CONFIDENCE = 0.6;
 export const JOINTS = [11, 12, 13, 14, 15, 16];
 export const CONNECTIONS = [[11,12],[11,13],[13,15],[12,14],[14,16]];
@@ -17,7 +17,51 @@ function shoulderGeometry(points: Points, frame: Frame) {
   if (width < frame.width * 0.035) return null;
   return { x:(l.x+r.x)/2, y:(l.y+r.y)/2, width };
 }
-export function comparePose(reference: Points, referenceFrame: Frame, points: Points, frame: Frame): Pick<Analysis,'status'|'reason'|'points'|'matched'|'poseError'|'composition'|'advice'> {
+export function isPortrait(reference: Points) {
+  return !!reference[0] && !reference[11];
+}
+
+function eyeAngle(points: Points, frame: Frame) {
+  const a = points[2], b = points[5];
+  if (!reliable(a) || !reliable(b)) return null;
+  const [l, r] = a.x < b.x ? [a, b] : [b, a];
+  if (r.x - l.x < .015) return null;
+  return Math.atan2((r.y - l.y) * frame.height, (r.x - l.x) * frame.width) * 180 / Math.PI;
+}
+
+export function portraitMetrics(ref: Points, refFrame: Frame, points: Points, frame: Frame) {
+  const a = ref[0], b = points[0];
+  const valid = reliable(a) && reliable(b);
+  const angle = eyeAngle(ref, refFrame), photoAngle = eyeAngle(points, frame);
+  return {
+    headDx: valid ? b.x - a.x : null, headDy: valid ? b.y - a.y : null,
+    headTilt: valid && angle !== null && photoAngle !== null ? photoAngle - angle : null
+  };
+}
+
+type Comparison = Pick<Analysis,'status'|'reason'|'points'|'matched'|'poseError'|'composition'|'advice'>;
+function comparePortrait(ref: Points, refFrame: Frame, points: Points, frame: Frame): Comparison {
+  const {headDx, headDy, headTilt} = portraitMetrics(ref, refFrame, points, frame);
+  const matched = [0, 2, 5].filter(i => reliable(ref[i]) && reliable(points[i]));
+  const advice: Advice[] = [];
+  const result = {points, matched, poseError: null, composition: null, advice};
+  if (headDx === null || headDy === null) {
+    return {...result, status: 'partial', reason: '脸部位置不够清晰。请让脸和双肩一起入镜，再试一次。'};
+  }
+  for (const [offset, direction, axis] of [
+    [headDx, headDx > 0 ? '左' : '右', '宽度'], [headDy, headDy > 0 ? '上' : '下', '高度']
+  ] as const) {
+    if (Math.abs(offset) > .04) advice.push({kind: 'composition', magnitude: Math.abs(offset),
+      title: `让脸在画面中向${direction}移一点`, detail: `相差约画面${axis}的 ${Math.round(Math.abs(offset) * 100)}%。可以移动相机或调整裁切。`});
+  }
+  if (headTilt !== null && Math.abs(headTilt) > 5) advice.push({kind: 'composition', magnitude: Math.abs(headTilt) / 90,
+    title: `试着把头向画面${headTilt > 0 ? '左' : '右'}侧倾一点`, detail: `双眼连线的倾角与原画相差约 ${Math.round(Math.abs(headTilt))}°。`});
+  return {...result, status: 'ok', reason: headTilt === null
+    ? '以鼻尖为参照，观察脸在画面中的位置和留白。' : '以鼻尖和双眼为参照，观察脸的位置与倾斜角度。'};
+}
+
+export function comparePose(reference: Points, referenceFrame: Frame, points: Points, frame: Frame): Comparison {
+  if (isPortrait(reference)) return comparePortrait(reference, referenceFrame, points, frame);
   const a = shoulderGeometry(reference,referenceFrame), b = shoulderGeometry(points,frame);
   const matched = JOINTS.filter(id=>reliable(reference[id]) && reliable(points[id]));
   if (!a || !b) return {status:'partial',reason:'双肩没有同时清楚出现，暂时无法可靠判断姿态与人物位置。请让肩膀和手臂完整入镜。',points,matched,poseError:null,composition:null,advice:[]};
@@ -66,6 +110,19 @@ export function poseChange(first: number | null, second: number | null): string 
 /** Compare the same visible joints in both attempts, so occlusion cannot
  * improve the result merely by removing a poorly matched limb. */
 export function comparePair(reference: Points, referenceFrame: Frame, first: {points: Points; frame: Frame}, second: {points: Points; frame: Frame}) {
+  if (isPortrait(reference)) {
+    const offsets = [first, second].map(({points, frame}) => portraitMetrics(reference, referenceFrame, points, frame));
+    const result = {first: null, second: null, joints: [] as number[]};
+    if (offsets.some(p => p.headDx === null || p.headDy === null)) {
+      return {...result, summary: '暂时无法比较两次脸部位置', detail: '两张照片都需要清楚露出脸部。'};
+    }
+    const [a,b] = offsets.map(p => Math.hypot(p.headDx!, p.headDy!));
+    const [dx,dy] = (['headDx','headDy'] as const).map(key =>
+      offsets.map(p => Math.round(Math.abs(p[key]!) * 100) + '%').join(' → '));
+    return {...result, joints: [0], summary: Math.abs(a-b) < .02 ? '两次脸部位置与原画的差距接近'
+      : b < a ? '第二次的脸部位置更接近原画' : '第一次的脸部位置更接近原画',
+      detail: `以鼻尖为参照，横向偏差（画宽）${dx}，纵向偏差（画高）${dy}。`};
+  }
   const common = JOINTS.filter(id=>reliable(reference[id]) && reliable(first.points[id]) && reliable(second.points[id]));
   const filter = (points: Points): Points => Object.fromEntries(common.map(id=>[id,points[id]]));
   const a = comparePose(reference,referenceFrame,filter(first.points),first.frame);

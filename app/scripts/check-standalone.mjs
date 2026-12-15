@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../..');
-const out=path.join(root,'evidence/handin-2026-12-15');await mkdir(out,{recursive:true});
+const out=process.env.EVIDENCE_DIR || path.join(root,'evidence/handin-2026-12-15');await mkdir(out,{recursive:true});
 const file=path.join(root,'deliverables/提交版/朱昭荣+宋琪语_与画相逢_作品体验.html');
 const result={mode:'Direct file:// open with external network blocked',passed:false,checks:[],cases:[],externalRequests:[],errors:[],warnings:[]};
 const check=(name,value)=>{assert.ok(value,name);result.checks.push(name);};
@@ -14,10 +14,36 @@ try {
  const context=await browser.newContext({viewport:{width:1440,height:1000},acceptDownloads:true});
  await context.route('**/*',r=>{if(/^https?:/.test(r.request().url())){result.externalRequests.push(r.request().url());return r.abort();}return r.continue();});
  const p=await context.newPage();p.on('pageerror',e=>result.errors.push(e.message));p.on('console',m=>{if(m.type()==='warning'||m.type()==='error')result.warnings.push(m.text().slice(0,1000));});
- await p.goto(pathToFileURL(file).href+'?splash=0&art=desperate',{waitUntil:'load',timeout:120000});
+ await p.goto(pathToFileURL(file).href,{waitUntil:'load',timeout:120000});
  await p.locator('[data-demo="desperate"]').waitFor({timeout:120000});await p.evaluate(()=>document.fonts.ready);
  check('six eras and three complete demos',await p.locator('[data-era]').count()===6&&await p.locator('[data-demo]').count()===3);
- await p.locator('[data-era="e4"]').click();await p.screenshot({path:path.join(out,'standalone-home.png')});
+ check('all examples visible on first open',await p.locator('.splash').count()===0 &&
+   await p.locator('[data-demo]').evaluateAll(cards=>cards.every(c=>c.getBoundingClientRect().bottom<=innerHeight)));
+ await p.waitForFunction(()=>[...document.querySelectorAll('[data-demo] img')].every(img=>img.naturalWidth>0));
+ await p.screenshot({path:path.join(out,'standalone-home.png'),animations:'disabled'});
+ await p.locator('nav [data-nav="studio"]').click();
+ check('default studio has complete demo',await p.locator('#load-pair').isVisible());
+ await p.locator('nav [data-nav="explore"]').click();
+ if(process.argv.includes('--gallery')){
+   const tested=new Set();
+   const photo=path.join(root,'app/public/demo/fifer-after.png');
+   for (const era of await p.locator('[data-era]').evaluateAll(els=>els.map(el=>el.dataset.era))) {
+     await p.locator(`[data-era="${era}"]`).click();
+     const ids=await p.locator('#artGrid [data-art]').evaluateAll(els=>els.map(el=>el.dataset.art));
+     for (const id of ids) {
+       await p.locator(`[data-art="${id}"]`).evaluate(el=>el.click());
+       await p.locator('[data-upload="0"]').setInputFiles(photo);
+       await p.locator('.feedback .metrics').waitFor({timeout:90000});
+       const portrait=await p.locator('.portrait-metrics').count()>0;
+       const values=await p.locator('.feedback .metrics strong').allTextContents();
+       check(id+': '+(portrait?'portrait':'body')+' comparison with test photo',
+         values.every(v=>v && !/—|NaN|Infinity/.test(v)) && (portrait || values[0].includes('肩宽')));
+       tested.add(id);
+       await p.locator('nav [data-nav="explore"]').click();
+     }
+   }
+   check('all 40 map works compared',tested.size===40);
+ }
  for(const id of ['desperate','yawning','fifer']) {
    await p.locator('nav [data-nav="explore"]').click();await p.locator(`[data-demo="${id}"]`).click();
    await p.locator('#load-pair').click();

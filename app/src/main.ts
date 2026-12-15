@@ -1,16 +1,16 @@
-import {artworks, demoArtworks, allArtworks} from './artworks.ts';
+import {artworks, allArtworks} from './artworks.ts';
 import {countries} from './countries.ts';
 import {eras, eraOf} from './eras.ts';
 import {WORLD_PATH} from './world.ts';
-import {comparePose, emptyAnalysis, CONNECTIONS, reliable, comparePair, ALGORITHM_VERSION} from './analysis.ts';
+import {comparePose, emptyAnalysis, CONNECTIONS, reliable, comparePair, isPortrait, portraitMetrics, JOINTS, ALGORITHM_VERSION} from './analysis.ts';
 import {decodePhoto, canvasFromUrl, photoBlob} from './images.ts';
 import {paletteFrom} from './palette.ts';
-import {detect, MODEL_VERSION} from './detector.ts';
+import {detectPhoto, MODEL_VERSION} from './detector.ts';
 import {saveSession, listSessions, removeSession} from './storage.ts';
 import {exportPNG, exportJSON} from './export.ts';
 import {openBook} from './book.ts';
 import {mountSplash} from './splash.ts';
-import type {Artwork, Attempt, ComparisonSession, Points, Swatch, Extras, Analysis} from './types.ts';
+import type {Artwork, Frame, Attempt, ComparisonSession, Points, Swatch, Extras, Analysis} from './types.ts';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 type Page = 'explore' | 'studio' | 'passport';
@@ -22,7 +22,8 @@ if (initialEra && eras.some(e => e.id === initialEra)) eraId = initialEra;
 let countryId = countries.find(c => c.eraId === eraId)!.id;
 const initialCountry = new URLSearchParams(location.search).get('country');
 if (initialCountry && countries.some(c => c.id === initialCountry && c.eraId === eraId)) countryId = initialCountry;
-let art: Artwork = artworks[0];
+const featured = allArtworks.filter(w => w.demo);
+let art: Artwork = featured[0];
 const initialArt = new URLSearchParams(location.search).get('art');
 if (initialArt) {
   const found = allArtworks.find(w => w.id === initialArt);
@@ -41,20 +42,26 @@ let toastTimer: ReturnType<typeof setTimeout>;
 let query = '', levelFilter = 0, mapZoom = 1;
 let annotating = false;
 let annotatePts: Points = {};
-const ANNOTATE_ORDER = [11, 12, 13, 14, 15, 16];
+const ANNOTATE_ORDER = JOINTS;
 const ANNOTATE_LABEL: Record<number, string> = {11: '左肩', 12: '右肩', 13: '左肘', 14: '右肘', 15: '左腕', 16: '右腕'};
 const LEVEL: Record<number, string> = {1: 'EASY', 2: 'MEDIUM', 3: 'CHALLENGE'};
 
-/* 参考点缓存：首次打开一幅画时用同一个模型自动识别，之后直接复用 */
+// Old builds cached both failed scans and full model output. Retain only
+// verified six-point manual edits, so stale results cannot hide the new defaults.
 const REF_KEY = 'meet-in-art.refs.v1';
-let refCache: Record<string, Points | null> = {};
-try { refCache = JSON.parse(localStorage.getItem(REF_KEY) || '{}') || {}; } catch {}
+const defaults = new Map(allArtworks.map(w => [w.id, w.reference]));
+const refCache: Record<string, Points> = {};
+try {
+  const saved = JSON.parse(localStorage.getItem(REF_KEY) || '{}');
+  for (const w of allArtworks) {
+    const pts: Points = saved[w.id];
+    if (pts && Object.keys(pts).length === 6
+      && JOINTS.every(id => reliable(pts[id])) && comparePose(pts, w.frame, pts, w.frame).status === 'ok') {
+      w.reference = refCache[w.id] = pts;
+    }
+  }
+} catch {}
 function saveRefs() { try { localStorage.setItem(REF_KEY, JSON.stringify(refCache)); } catch {} }
-for (const id of Object.keys(refCache)) {
-  const w = allArtworks.find(a => a.id === id);
-  const pts = refCache[id];
-  if (w && pts) { w.reference = pts; w.annotated = true; }
-}
 
 const PASSPORT_KEY = 'meet-in-art.passport.v1';
 const passport = loadPassport();
@@ -116,6 +123,7 @@ function shell(inner: string) {
     <span class="local-badge"><i></i>${aiEnabled ? 'AI 点评时照片会发送' : '照片留在你的浏览器'}</span>
   </header>
   <main id="top">${inner}</main>
+  ${busy ? '<div class="busy-indicator" role="status">正在处理，请稍候…</div>' : ''}
   <footer><span>与画相逢 / MEET IN ART</span><p>相似程度只是观察线索，作品的意义由你决定。</p><small>朱昭荣 · 宋琪语<br>艺术与 AI 课程项目 · 2026</small></footer>`;
   bind();
   requestAnimationFrame(drawAll);
@@ -138,7 +146,7 @@ function artCards(list: Artwork[]) {
       <h4>${w.title}</h4>
       <p>${w.artist} · ${w.year}</p>
       <p class="muted small">${w.museum}</p>
-      <div class="tags">${tags(w)}${isDone(w.id) ? '<span class="tag done">已收集 ✳</span>' : ''}</div>
+      <div class="tags">${tags(w)}<span class="tag">${isPortrait(w.reference) ? '脸部构图' : '肩臂姿态'}</span>${isDone(w.id) ? '<span class="tag done">已收集 ✳</span>' : ''}</div>
     </div>
   </button>`).join('');
 }
@@ -154,8 +162,26 @@ function exploreView() {
   return `
   <section class="explore-hero">
     <div>
-      <div class="eyebrow"><span class="short-line"></span>艺术 × AI · 一次亲手参与的观看</div>
-      <p>选一个时期，挑一幅人物画，用自己的身体、衣服和身边的物品重新演绎它。<br>看见差异，再拍一次，留下你自己的表达。</p>
+      <div class="eyebrow"><span class="short-line"></span>与画相逢 · 仿拍体验</div>
+      <h1>从一幅画开始</h1>
+      <p>选一幅画，体验两次仿拍示例，或上传自己的照片。</p>
+    </div>
+    <button id="playIntro" class="text-button"><span aria-hidden="true">▷</span> 观看开场</button>
+  </section>
+  <section class="demo-grid" aria-label="内置示例">
+    ${featured.map((w, i) => `<button class="demo-card" data-demo="${w.id}">
+      ${thumb(w)}
+      <span class="demo-caption">
+        <span class="demo-index">0${i+1}</span>
+        <span><strong>${w.title}</strong><small>${w.artist}</small></span>
+        <span class="demo-arrow" aria-hidden="true">↗</span>
+      </span>
+    </button>`).join('')}
+  </section>
+  <section class="map-heading">
+    <div>
+      <div class="eyebrow"><span class="short-line"></span>探索世界</div>
+      <h2>沿着时间，遇见更多人物</h2>
     </div>
     <div class="explore-stats">
       <div><b>${explored()}</b><span>已探索时期</span></div>
@@ -222,11 +248,6 @@ function exploreView() {
       ${[0, 1, 2, 3].map(l => `<button class="chip ${levelFilter === l ? 'on' : ''}" data-level="${l}">${l === 0 ? 'ALL' : LEVEL[l]}</button>`).join('')}
     </div>
     <div class="art-grid" id="artGrid">${artCards(list)}</div>
-  </section>
-
-  <section class="demo-strip">
-    <div class="section-label"><h2><span>DEMO</span> 内置示例</h2><p>三幅带真实参考点与示例照片的作品，用来演示完整流程</p></div>
-    <div class="demo-grid">${allArtworks.filter(w => w.demo).map(w => `<button class="demo-card" data-demo="${w.id}">${thumb(w)}<div><strong>${w.title}</strong><span>${w.artist} · ${w.year}</span><small>AI 合成演示素材</small></div></button>`).join('')}</div>
   </section>`;
 }
 
@@ -239,9 +260,10 @@ function reviewSummary(ex?: Extras): string {
   if (!ex) return '';
   const bits: string[] = [];
   if (ex.headDx !== null && ex.headDx !== undefined && Math.abs(ex.headDx) >= 0.03) bits.push(`头部${ex.headDx > 0 ? '偏右' : '偏左'} ${Math.round(Math.abs(ex.headDx) * 100)}%`);
-  if (ex.headTilt !== null && ex.headTilt !== undefined && Math.abs(ex.headTilt) >= 5) bits.push(`头部倾斜 ${Math.round(ex.headTilt)}°`);
-  if (ex.shoulderTilt !== null && ex.shoulderTilt !== undefined && Math.abs(ex.shoulderTilt) >= 4) bits.push(`肩膀${ex.shoulderTilt > 0 ? '右高左低' : '左高右低'} ${Math.round(Math.abs(ex.shoulderTilt))}°`);
-  if (ex.handDelta !== null && ex.handDelta !== undefined && Math.abs(ex.handDelta) >= 0.06) bits.push(ex.handDelta > 0 ? '手离身体更远' : '手更贴近身体');
+  if (ex.headDy != null && Math.abs(ex.headDy) >= .03) bits.push(`头部${ex.headDy > 0 ? '偏下' : '偏上'} ${Math.round(Math.abs(ex.headDy) * 100)}%`);
+  if (ex.headTilt != null && Math.abs(ex.headTilt) >= 5) bits.push(`双眼连线倾角相差 ${Math.round(Math.abs(ex.headTilt))}°`);
+  if (ex.shoulderTilt != null && Math.abs(ex.shoulderTilt) >= 4) bits.push(`肩线倾角相差 ${Math.round(Math.abs(ex.shoulderTilt))}°`);
+  if (ex.handDelta !== null && ex.handDelta !== undefined && Math.abs(ex.handDelta) >= 0.06) bits.push(ex.handDelta > 0 ? '左手离身体更远' : '左手更贴近身体');
   if (ex.dx !== null && Math.abs(ex.dx) >= 0.05) bits.push(`人物整体${ex.dx > 0 ? '偏右' : '偏左'} ${Math.round(Math.abs(ex.dx) * 100)}%`);
   if (ex.color !== null) bits.push(`配色接近度 ${ex.color}%`);
   if (!bits.length) return '整体关系已经比较接近参考，可以继续观察光线、材质与自己的表达。';
@@ -311,51 +333,52 @@ async function runAiReview(a: Attempt) {
 
 function feedback() {
   const a = attempts[active];
-  if (!a) return `<div class="feedback-empty"><span class="eyebrow">看见，再调整</span><h3>一些具体的差异，<br>会从一张照片开始。</h3><p>上传照片后，这里会比较手臂姿态、人物位置与主要颜色。你可以采纳建议，也可以保留自己的改编。</p></div>`;
+  const portrait = isPortrait(art.reference);
+  if (!a) return `<div class="feedback-empty"><span class="eyebrow">看见，再调整</span><h3>一些具体的差异，<br>会从一张照片开始。</h3><p>上传照片后，${portrait ? '可以对照脸部位置、留白和配色。' : '这里会比较手臂姿态、人物位置与主要颜色。'}你可以采纳建议，也可以保留自己的改编。</p></div>`;
   const r = a.analysis; const bad = ['model-error', 'no-person', 'multiple-people'].includes(r.status);
   const ex = r.extras;
-  const posText = ex && ex.dx !== null ? `${ex.dx > 0 ? '偏右' : '偏左'} ${Math.abs(Math.round(ex.dx * 100))}%` : '—';
   const sizeText = ex && ex.hRatio !== null ? `${Math.round(ex.hRatio * 100)}%` : '—';
   const colorText = ex && ex.color !== null ? `${ex.color}%` : '—';
-  const headText = ex && ex.headDx != null && ex.headDy != null
-    ? `${Math.abs(ex.headDx) < 0.03 ? '位置接近' : (ex.headDx > 0 ? '偏右 ' : '偏左 ') + Math.round(Math.abs(ex.headDx) * 100) + '%'}${ex.headTilt != null && Math.abs(ex.headTilt) > 5 ? ` · 倾斜 ${Math.round(ex.headTilt)}°` : ''}`
-    : (ex ? '参考点未包含头部' : '—');
-  const shoulderText = ex && ex.shoulderTilt != null
-    ? (Math.abs(ex.shoulderTilt) < 4 ? '基本水平' : `${ex.shoulderTilt > 0 ? '右高左低' : '左高右低'} ${Math.round(Math.abs(ex.shoulderTilt))}°`)
-    : '—';
-  const handText = ex && ex.handDelta != null
-    ? (Math.abs(ex.handDelta) < 0.06 ? '位置接近' : (ex.handDelta > 0 ? '比原画更远离身体' : '比原画更贴近身体'))
-    : '—';
+  const offset = (n: number | null | undefined, negative: string, positive: string) => n == null
+    ? '—' : Math.abs(n) < .005 ? '接近' : (n < 0 ? negative : positive) + ' ' + Math.round(Math.abs(n) * 100) + '%';
+  const posText = offset(ex?.dx, '偏左', '偏右');
+  const portraitMetricsHtml = `<div><span>脸部横向偏差</span><strong>${offset(ex?.headDx, '偏左', '偏右')}</strong><p>相对画面宽度</p></div>
+    <div><span>脸部纵向偏差</span><strong>${offset(ex?.headDy, '偏上', '偏下')}</strong><p>相对画面高度</p></div>
+    <div><span>配色接近度</span><strong>${colorText}</strong><p>主色匹配程度</p></div>`;
   const summary = reviewSummary(ex);
-  return `<div class="feedback-title"><span class="eyebrow">第 ${active + 1} 次尝试 · 观察反馈</span>${r.status === 'model-error' ? '<h3>姿态识别暂不可用</h3>' : bad ? '<h3>先让画面更清楚</h3>' : r.poseError !== null ? '<h3>看看哪些地方可以再试一次</h3>' : ''}</div><p class="analysis-note ${bad ? 'warning' : ''}" role="status">${esc(r.reason)}</p><p class="review-line">${summary}</p>${aiEnabled && a ? `<div class="ai-block"><div class="ai-head"><span class="eyebrow">AI 点评${aiModel ? ' · ' + aiModel : ''}</span><button class="text-button" id="aiReview">重新生成</button></div><div class="ai-text" id="aiText">${aiTexts[a.id] || '正在生成点评…'}</div></div>` : ''}<div class="metrics"><div><span>姿态差异</span><strong>${r.poseError === null ? '—' : r.poseError.toFixed(2)}<small>${r.poseError === null ? '' : '肩宽'}</small></strong><p>${art.annotated ? '越小越接近参考姿态' : '未标注参考点'}</p></div><div><span>肩宽占画幅</span><strong>${r.composition ? Math.round(r.composition.scaleRatio * 100) + '%' : '—'}</strong><p>相对于参考原画</p></div><div><span>可比较关键点</span><strong>${r.matched.length}<small>/ 6</small></strong><p>低置信度点不参与</p></div><div><span>人物位置</span><strong>${posText}</strong><p>相对原画中人物</p></div><div><span>人物占比</span><strong>${sizeText}</strong><p>上半身高度对比</p></div><div><span>配色接近度</span><strong>${colorText}</strong><p>主色匹配程度</p></div></div><div class="advice-list">${r.advice.length ? r.advice.map((x, i) => `<article class="advice"><span class="advice-number">0${i + 1}</span><div><span class="tag">${x.kind === 'pose' ? '姿态' : '构图'}</span><h4>${esc(x.title)}</h4><p>${esc(x.detail)}</p></div></article>`).join('') : !bad && r.poseError !== null ? '<article class="advice"><span class="advice-number">✓</span><div><h4>当前几何关系比较接近参考</h4><p>可以继续观察光线、道具与自己的表达；无需为了数值反复调整。</p></div></article>' : ''}</div><p class="small muted">人物大小以肩宽近似。骨架点和建议都可能受遮挡与识别误差影响。${r.inferenceMs !== null ? '本次模型推理 ' + Math.round(r.inferenceMs) + ' ms。' : ''}</p>`;
+  return `<div class="feedback-title"><span class="eyebrow">第 ${active + 1} 次尝试 · 观察反馈</span>${r.status === 'model-error' ? '<h3>姿态识别暂不可用</h3>' : bad ? '<h3>先让画面更清楚</h3>' : portrait ? '<h3>看看脸的位置和画面留白</h3>' : r.poseError !== null ? '<h3>看看哪些地方可以再试一次</h3>' : ''}</div><p class="analysis-note ${bad ? 'warning' : ''}" role="status">${esc(r.reason)}</p><p class="review-line">${summary}</p>${aiEnabled && a ? `<div class="ai-block"><div class="ai-head"><span class="eyebrow">AI 点评${aiModel ? ' · ' + aiModel : ''}</span><button class="text-button" id="aiReview">重新生成</button></div><div class="ai-text" id="aiText">${aiTexts[a.id] || '正在生成点评…'}</div></div>` : ''}<div class="metrics ${portrait ? 'portrait-metrics' : ''}">${portrait ? portraitMetricsHtml : `<div><span>姿态差异</span><strong>${r.poseError === null ? '—' : r.poseError.toFixed(2)}<small>${r.poseError === null ? '' : '肩宽'}</small></strong><p>越小越接近参考姿态</p></div><div><span>肩宽占画幅</span><strong>${r.composition ? Math.round(r.composition.scaleRatio * 100) + '%' : '—'}</strong><p>相对于参考原画</p></div><div><span>可比较关键点</span><strong>${r.matched.length}<small>/ ${Object.keys(art.reference).length}</small></strong><p>低置信度点不参与</p></div><div><span>人物位置</span><strong>${posText}</strong><p>相对原画中人物</p></div><div><span>人物占比</span><strong>${sizeText}</strong><p>上半身高度对比</p></div><div><span>配色接近度</span><strong>${colorText}</strong><p>主色匹配程度</p></div>`}</div><div class="advice-list">${r.advice.length ? r.advice.map((x, i) => `<article class="advice"><span class="advice-number">0${i + 1}</span><div><span class="tag">${x.kind === 'pose' ? '姿态' : '构图'}</span><h4>${esc(x.title)}</h4><p>${esc(x.detail)}</p></div></article>`).join('') : r.status === 'ok' ? '<article class="advice"><span class="advice-number">✓</span><div><h4>当前几何关系比较接近参考</h4><p>可以继续观察光线、道具与自己的表达；无需为了数值反复调整。</p></div></article>' : ''}</div><p class="small muted">${portrait ? '脸部位置以鼻尖近似。' : '人物大小以肩宽近似。'}遮挡和透视可能影响识别。${r.inferenceMs !== null ? '本次模型推理 ' + Math.round(r.inferenceMs) + ' ms。' : ''}</p>`;
 }
 function studioView() {
   const both = attempts.every(Boolean);
-  const pair = both && art.annotated ? comparePair(art.reference, art.frame, {points: attempts[0]!.analysis.points, frame: attempts[0]!}, {points: attempts[1]!.analysis.points, frame: attempts[1]!}) : null;
+  const portrait = isPortrait(art.reference);
+  const pair = both ? comparePair(art.reference, art.frame, {points: attempts[0]!.analysis.points, frame: attempts[0]!}, {points: attempts[1]!.analysis.points, frame: attempts[1]!}) : null;
   const c = countryOf(art.country);
   return `
   <section class="studio-page">
     <div class="studio-top">
       <div>
-        <div class="eyebrow">${c ? c.name : 'DEMO'} · ${art.year} · ${art.annotated ? '可比较姿态' : '待标注参考点'}</div>
+        <div class="eyebrow">${c ? c.name : 'DEMO'} · ${art.year} · ${portrait ? '脸部构图' : '肩臂姿态'}</div>
         <h2>${art.title}</h2>
         <p class="small muted">${art.artist} · ${art.museum || ''}</p>
       </div>
       <div class="studio-tools">
-        <label class="toggle"><input id="show-points" type="checkbox" ${showPoints ? 'checked' : ''}>显示肩、肘、腕标记</label>
+        <label class="toggle"><input id="show-points" type="checkbox" ${showPoints ? 'checked' : ''}>${portrait ? '显示脸部参考点' : '显示肩、肘、腕标记'}</label>
         <label class="toggle"><input id="show-grid" type="checkbox" ${showGrid ? 'checked' : ''}>构图三分线</label>
         <button class="text-button" data-nav="explore">← 换一幅画</button>
       </div>
     </div>
-    ${art.annotated ? '' : `<p class="notice">${annotating
-      ? `手动标注：请按顺序点击画面上的 <b>${ANNOTATE_LABEL[ANNOTATE_ORDER[Object.keys(annotatePts).length] || 11]}</b>（${Object.keys(annotatePts).length}/6）。点错可以撤销。`
-      : '这幅画还没有参考点，暂不比较姿态。可以等自动识别，或手动点 6 个关节；没有参考点时仍可比较配色与观察。'}</p>
-    ${annotating
-      ? '<div class="anno-bar"><button class="text-button" id="annoUndo">撤销一点</button><button class="text-button" id="annoCancel">取消标注</button></div>'
-      : `<div class="anno-bar"><button class="text-button" id="annoStart">手动标注参考点</button>${art.annotated ? '' : '<button class="text-button" id="annoRetry">再试一次自动识别</button>'}</div>`}`}
+    ${art.demo ? `<div class="demo-start">
+      <button id="load-pair" class="button primary" ${busy ? 'disabled' : ''}>${busy ? '正在分析…' : '载入这幅画的完整示例 ↗'}</button>
+      <span>用两张 AI 合成照片体验仿拍对比，或在下方上传自己的照片。</span>
+    </div>` : ''}
+    ${art.subject ? `<p class="subject-hint">仿拍对象 · ${esc(art.subject)}</p>` : ''}
+    ${portrait ? '<p class="subject-hint">对照脸在画面中的位置和留白。上传单人照片，尽量让脸和肩部都入镜。</p>' : annotating
+      ? `<p class="notice">按人物自己的左右，点击原画上的 <b>${ANNOTATE_LABEL[ANNOTATE_ORDER[Object.keys(annotatePts).length]]}</b>（${Object.keys(annotatePts).length}/6）</p>
+        <div class="anno-bar"><button class="text-button" id="annoUndo">撤销一点</button><button class="text-button" id="annoCancel">取消标注</button></div>`
+      : `<div class="anno-bar"><button class="text-button" id="annoStart">手动调整参考点</button>${refCache[art.id] ? '<button class="text-button" id="annoReset">恢复原画参考点</button>' : ''}</div>`}
     <div class="studio-grid ${showGrid ? 'show-grid' : ''}">
       <aside class="reference-card">
-        <div class="card-head"><span class="eyebrow">参考原画 · ${art.annotated ? '人工或自动识别的参考点' : '待标注参考点'}</span><span class="small muted">${art.englishTitle}</span></div>
+        <div class="card-head"><span class="eyebrow">参考原画 · ${refCache[art.id] ? '自定义参考点' : '内置参考点'}</span><span class="small muted">${art.englishTitle}</span></div>
         <div class="image-stage reference-stage"><img class="pose-image" src="${art.image}" alt="${art.title}参考原画" data-ref-img><canvas class="skeleton" data-points="reference" aria-label="原画参考关键点"></canvas></div>
         <div class="observation"><span class="eyebrow">观察卡</span><h3>${art.focus}</h3><p>${art.observation}</p><ul>${art.observations.map(s => `<li>${s}</li>`).join('')}</ul><div class="prop-list">${art.props.map(p => `<span>${p}</span>`).join('')}</div><details><summary>作品与图片来源</summary><p>${art.title} · ${art.artist} · ${art.year}</p><p>${art.license}</p><a href="${art.source}" target="_blank" rel="noreferrer">馆方作品资料 ↗</a><br><a href="${art.imageSource}" target="_blank" rel="noreferrer">数字图来源 ↗</a></details></div>
       </aside>
@@ -365,7 +388,7 @@ function studioView() {
       </div>
     </div>
     <section class="palette-comparison"><div><span class="eyebrow">配色观察</span><h3>颜色可以接近，<br>材料可以不同。</h3><p>观察主要色块与比例，再决定如何使用衣服、道具和背景。</p></div><div class="palette-rows"><div><span>原画</span><div>${swatches(referencePalette)}</div></div>${attempts.map((a, i) => `<div><span>第 ${i + 1} 次</span><div>${a ? swatches(a.analysis.palette) : '<p class="small muted">等待上传照片</p>'}</div></div>`).join('')}</div></section>
-    <section id="reflection" class="reflection"><div class="section-label"><h2><span>03</span> 留下这次观看</h2><p>变化，不只是更像一点</p></div><div class="reflection-grid"><div><h3>${both ? (pair ? pair.summary : '两次都完成后再比较变化') : '你想保留什么，又改变了什么？'}</h3><p>${both ? (pair ? pair.detail + ' 看看两次照片，再写下一处新发现的画面关系。也可以说明你有意保留的不同。' : '这幅画还没有参考点，暂时只比较配色与你自己的两次选择。') : '完成两次尝试后，保存一张原画与前后照片的对比图。'}</p><div class="demo-note"><span>演示素材说明</span><p>内置照片由 AI 合成，展示功能流程，不是真人试用或学习效果证据。</p>${art.demo ? `<button id="load-pair" class="text-button" ${busy ? 'disabled' : ''}>载入这幅画的完整示例 ↗</button>` : ''}</div></div><div><label for="reflection-text">我的拍摄想法 <span>可选 · 200 字以内</span></label><textarea id="reflection-text" maxlength="200" placeholder="例如：第二次我把手肘抬高了，才发现两条手臂形成了不同方向的线。我保留了日常的白衬衫。">${esc(reflection)}</textarea><div class="save-actions"><button id="save" class="button primary" ${!both || busy ? 'disabled' : ''}>保存到本机</button><button id="export-png" class="button secondary" ${!both || busy ? 'disabled' : ''}>导出对比图 ↓</button><button id="export-json" class="button ghost" ${!both || busy ? 'disabled' : ''}>导出数据</button></div><p class="small muted">仅点击保存后写入本机。清理浏览器数据会移除记录，请及时导出。</p></div></div></section>
+    <section id="reflection" class="reflection"><div class="section-label"><h2><span>03</span> 留下这次观看</h2><p>变化，不只是更像一点</p></div><div class="reflection-grid"><div><h3>${pair?.summary ?? '你想保留什么，又改变了什么？'}</h3><p>${pair ? pair.detail + ' 看看两次照片，再写下一处新发现的画面关系。也可以说明你有意保留的不同。' : '完成两次尝试后，保存一张原画与前后照片的对比图。'}</p><div class="demo-note"><span>演示素材说明</span><p>内置照片由 AI 合成，展示功能流程，不是真人试用或学习效果证据。</p></div></div><div><label for="reflection-text">我的拍摄想法 <span>可选 · 200 字以内</span></label><textarea id="reflection-text" maxlength="200" placeholder="例如：第二次我把手肘抬高了，才发现两条手臂形成了不同方向的线。我保留了日常的白衬衫。">${esc(reflection)}</textarea><div class="save-actions"><button id="save" class="button primary" ${!both || busy ? 'disabled' : ''}>保存到本机</button><button id="export-png" class="button secondary" ${!both || busy ? 'disabled' : ''}>导出对比图 ↓</button><button id="export-json" class="button ghost" ${!both || busy ? 'disabled' : ''}>导出数据</button></div><p class="small muted">仅点击保存后写入本机。清理浏览器数据会移除记录，请及时导出。</p></div></div></section>
   </section>`;
 }
 
@@ -441,7 +464,7 @@ function render() {
 
 function bind() {
   for (const b of app.querySelectorAll<HTMLElement>('[data-nav]')) {
-    b.onclick = (e) => { e.preventDefault(); page = b.dataset.nav as Page; render(); };
+    b.onclick = (e) => { e.preventDefault(); page = b.dataset.nav as Page; render(); window.scrollTo({top: 0, behavior: 'instant'}); };
   }
 }
 function bindMap() {
@@ -484,6 +507,7 @@ function bindMap() {
   for (const b of app.querySelectorAll<HTMLElement>('[data-era]')) b.onclick = () => { eraId = b.dataset.era!; countryId = placesOf(eraId)[0]!.id; render(); };
 }
 function bindGrid() {
+  app.querySelector<HTMLElement>('#playIntro')!.onclick = () => mountSplash(true);
   for (const card of app.querySelectorAll<HTMLElement>('[data-art]')) card.onclick = () => selectArtwork(card.dataset.art!);
   for (const card of app.querySelectorAll<HTMLElement>('[data-demo]')) card.onclick = () => selectArtwork(card.dataset.demo!);
   for (const img of app.querySelectorAll<HTMLImageElement>('img[data-img]')) watchImage(img);
@@ -513,9 +537,10 @@ function watchImage(img: HTMLImageElement) {
 function selectCountry(id: string) { countryId = id; query = ''; levelFilter = 0; render(); }
 function selectArtwork(id: string) {
   const found = allArtworks.find(w => w.id === id);
-  if (!found) return;
-  art = found; attempts = [null, null]; reflection = ''; active = 0; sessionId = crypto.randomUUID(); referencePalette = [];
-  page = 'studio'; render(); void updateReference();
+  if (!found || busy) return;
+  art = found; attempts = [null, null]; reflection = ''; active = 0; sessionId = crypto.randomUUID();
+  annotating = false; annotatePts = {}; referencePalette = [];
+  page = 'studio'; render(); window.scrollTo({top: 0, behavior: 'instant'}); void updateReference();
 }
 
 /* ------------------------------------------------------------------ studio logic */
@@ -534,13 +559,18 @@ function bindStudio() {
     drawAll();
   };
   const annoStart = app.querySelector<HTMLElement>('#annoStart');
-  if (annoStart) annoStart.onclick = () => { annotating = true; annotatePts = {}; render(); };
+  if (annoStart) annoStart.onclick = () => { showPoints = true; annotating = true; annotatePts = {}; render(); };
   const annoUndo = app.querySelector<HTMLElement>('#annoUndo');
   if (annoUndo) annoUndo.onclick = () => { const ids = Object.keys(annotatePts).map(Number); const last = ids[ids.length - 1]; if (last) delete annotatePts[last]; render(); };
   const annoCancel = app.querySelector<HTMLElement>('#annoCancel');
   if (annoCancel) annoCancel.onclick = () => { annotating = false; annotatePts = {}; render(); };
-  const annoRetry = app.querySelector<HTMLElement>('#annoRetry');
-  if (annoRetry) annoRetry.onclick = () => { delete refCache[art.id]; saveRefs(); art.annotated = false; render(); void updateReference(); };
+  const reset = app.querySelector<HTMLElement>('#annoReset');
+  if (reset) reset.onclick = () => {
+    delete refCache[art.id];
+    art.reference = defaults.get(art.id)!;
+    saveRefs(); refreshAttempts(); render();
+    toast('已恢复原画参考点');
+  };
   const aiBtn = app.querySelector<HTMLButtonElement>('#aiReview');
   if (aiBtn) aiBtn.onclick = () => {
     const a = attempts[active];
@@ -549,7 +579,7 @@ function bindStudio() {
     aiPending.add(a.id);
     void runAiReview(a);
   };
-  if (aiEnabled) {
+  if (aiEnabled && referencePalette.length) {
     const a = attempts[active];
     if (a && !aiTexts[a.id] && !aiPending.has(a.id)) {
       aiPending.add(a.id);
@@ -574,13 +604,16 @@ function bindStudio() {
         if (!id) return;
         annotatePts[id] = {x, y};
         if (Object.keys(annotatePts).length === 6) {
+          if (comparePose(annotatePts, art.frame, annotatePts, art.frame).status !== 'ok') {
+            annotatePts = {}; render(); toast('双肩标记太近，请从左肩重新开始。'); return;
+          }
           art.reference = {...annotatePts};
-          art.annotated = true;
+          refreshAttempts();
           refCache[art.id] = art.reference;
           saveRefs();
           annotating = false;
           annotatePts = {};
-          toast('参考点已保存，可以开始比较姿态了');
+          toast('已更新参考点和仿拍对比');
         }
         render();
       };
@@ -612,11 +645,12 @@ function bindPassport() {
 }
 function restore(id: string) {
   const r = records.find(x => x.id === id);
-  if (!r) return;
+  if (!r || busy) return;
   const found = allArtworks.find(w => w.id === r.artworkId);
   if (!found) { toast('这条记录对应的作品不在当前作品库中。'); return; }
   art = found; attempts = structuredClone(r.attempts); reflection = r.reflection; sessionId = r.id; active = 1;
-  page = 'studio'; render(); void updateReference();
+  annotating = false; annotatePts = {}; referencePalette = [];
+  page = 'studio'; render(); window.scrollTo({top: 0, behavior: 'instant'}); void updateReference();
 }
 
 /* ------------------------------------------------------------------ attempts */
@@ -624,6 +658,7 @@ function drawAll() {
   for (const canvas of app.querySelectorAll<HTMLCanvasElement>('canvas.skeleton')) {
     const image = canvas.parentElement!.querySelector<HTMLImageElement>('.pose-image')!;
     const renderPoints = () => {
+      if (!canvas.isConnected) return;
       const frame = canvas.parentElement!.getBoundingClientRect();
       canvas.width = Math.max(1, Math.round(frame.width * 2)); canvas.height = Math.max(1, Math.round(frame.height * 2));
       const ctx = canvas.getContext('2d')!; ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -640,8 +675,9 @@ function drawAll() {
       if (!showPoints) return;
       const key = canvas.dataset.points!; const points = key === 'reference' ? (annotating ? annotatePts : art.reference) : attempts[Number(key)]?.analysis.points || {};
       ctx.strokeStyle = key === 'reference' ? '#fbdf8c' : '#9be8e0'; ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = 3.5; ctx.shadowColor = '#17231a'; ctx.shadowBlur = 4;
-      for (const [a, b] of CONNECTIONS) if (reliable(points[a]) && reliable(points[b])) { ctx.beginPath(); ctx.moveTo(ox + points[a]!.x * w, oy + points[a]!.y * h); ctx.lineTo(ox + points[b]!.x * w, oy + points[b]!.y * h); ctx.stroke(); }
-      for (const id of [11, 12, 13, 14, 15, 16]) if (reliable(points[id])) { const p = points[id]!; ctx.beginPath(); ctx.arc(ox + p.x * w, oy + p.y * h, 6, 0, Math.PI * 2); ctx.fill(); }
+      for (const [a, b] of (isPortrait(art.reference) ? [[2, 5]] : CONNECTIONS)) if (reliable(points[a]) && reliable(points[b])) { ctx.beginPath(); ctx.moveTo(ox + points[a]!.x * w, oy + points[a]!.y * h); ctx.lineTo(ox + points[b]!.x * w, oy + points[b]!.y * h); ctx.stroke(); }
+      const visible = annotating && key === 'reference' ? JOINTS : Object.keys(art.reference).map(Number);
+      for (const id of visible) if (reliable(points[id])) { const p = points[id]!; ctx.beginPath(); ctx.arc(ox + p.x * w, oy + p.y * h, 6, 0, Math.PI * 2); ctx.fill(); }
       if (key === 'reference' && annotating) {
         ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#17231a';
         ANNOTATE_ORDER.forEach((id, i) => { const p = annotatePts[id]; if (p) ctx.fillText(String(i + 1), ox + p.x * w + 9, oy + p.y * h - 9); });
@@ -651,17 +687,9 @@ function drawAll() {
   }
 }
 function session(): ComparisonSession { return {schemaVersion: 1, id: sessionId, artworkId: art.id, attempts, reflection, savedAt: new Date().toISOString(), modelVersion: MODEL_VERSION, algorithmVersion: ALGORITHM_VERSION}; }
-function pickJoints(pose: {x: number; y: number; visibility?: number}[]): Points {
-  const out: Points = {};
-  for (const i of [11, 12, 13, 14, 15, 16]) {
-    const p = pose[i];
-    if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) out[i] = p;
-  }
-  return out;
-}
 function figureBox(points: Points) {
   const xs: number[] = [], ys: number[] = [];
-  for (const id of [11, 12, 13, 14, 15, 16]) {
+  for (const id of JOINTS) {
     const p = points[id];
     if (p && reliable(p)) { xs.push(p.x); ys.push(p.y); }
   }
@@ -685,10 +713,10 @@ function colorScore(a: Swatch[], b: Swatch[]): number | null {
   }
   return weight > 0 ? Math.round(total / weight * 100) : null;
 }
-function lineAngle(a?: {x: number; y: number}, b?: {x: number; y: number}): number | null {
+function lineAngle(frame: Frame, a?: {x: number; y: number}, b?: {x: number; y: number}): number | null {
   if (!a || !b) return null;
   const [l, r] = a.x <= b.x ? [a, b] : [b, a];
-  return Math.atan2(r.y - l.y, r.x - l.x) * 180 / Math.PI;
+  return Math.atan2((r.y - l.y) * frame.height, (r.x - l.x) * frame.width) * 180 / Math.PI;
 }
 function angleDelta(a: number | null, b: number | null): number | null {
   if (a === null || b === null) return null;
@@ -697,82 +725,65 @@ function angleDelta(a: number | null, b: number | null): number | null {
   while (d < -180) d += 360;
   return d;
 }
-function handRatio(p: Points): number | null {
+function handRatio(p: Points, frame: Frame): number | null {
   const s11 = p[11], s12 = p[12], w = p[15];
-  if (!s11 || !s12 || !w) return null;
+  if (!reliable(s11) || !reliable(s12) || !reliable(w)) return null;
   const cx = (s11.x + s12.x) / 2, cy = (s11.y + s12.y) / 2;
-  const sw = Math.hypot(s11.x - s12.x, s11.y - s12.y);
+  const sw = Math.hypot((s11.x - s12.x) * frame.width, (s11.y - s12.y) * frame.height);
   if (sw < 1e-6) return null;
-  return Math.hypot(w.x - cx, w.y - cy) / sw;
+  return Math.hypot((w.x - cx) * frame.width, (w.y - cy) * frame.height) / sw;
 }
-function computeExtras(ref: Points, pts: Points, refPalette: Swatch[], palette: Swatch[]) {
-  const color = colorScore(refPalette, palette);
-  const a = figureBox(ref), b = figureBox(pts);
-  const shoulderTilt = angleDelta(lineAngle(ref[11], ref[12]), lineAngle(pts[11], pts[12]));
-  const headTilt = angleDelta(lineAngle(ref[2], ref[5]), lineAngle(pts[2], pts[5]));
-  const rh = ref[0], ph = pts[0];
-  const hr = handRatio(ref), hp = handRatio(pts);
+function computeExtras(points: Points, frame: Frame, palette: Swatch[]): Extras {
+  const color = colorScore(referencePalette, palette);
+  const ref = art.reference;
+  if (isPortrait(ref)) {
+    return {color, dx: null, dy: null, hRatio: null, ...portraitMetrics(ref, art.frame, points, frame)};
+  }
+  // Use the same visible landmarks on both sides, even for cropped arms.
+  const common = JOINTS.filter(id => reliable(ref[id]) && reliable(points[id]));
+  const subset = (p: Points) => Object.fromEntries(common.map(id => [id, p[id]]));
+  const a = figureBox(subset(ref)), b = figureBox(subset(points));
+  const hr = handRatio(ref, art.frame), hp = handRatio(points, frame);
   return {
-    dx: a && b ? b.cx - a.cx : null,
-    dy: a && b ? b.cy - a.cy : null,
-    hRatio: a && b && a.h > 0 ? b.h / a.h : null,
-    color,
-    headDx: rh && ph ? ph.x - rh.x : null,
-    headDy: rh && ph ? ph.y - rh.y : null,
-    headTilt,
-    shoulderTilt,
+    dx: a && b ? b.cx - a.cx : null, dy: a && b ? b.cy - a.cy : null,
+    hRatio: a && b && a.h > 0 ? b.h / a.h : null, color,
+    shoulderTilt: common.includes(11) && common.includes(12)
+      ? angleDelta(lineAngle(art.frame, ref[11], ref[12]), lineAngle(frame, points[11], points[12])) : null,
     handDelta: hr !== null && hp !== null ? hp - hr : null
   };
 }
+function refreshAttempts() {
+  for (const a of attempts) {
+    if (!a || !Object.keys(a.analysis.points).length) continue;
+    const {points, palette} = a.analysis;
+    a.analysis = {...a.analysis, ...comparePose(art.reference, art.frame, points, a),
+      extras: computeExtras(points, a, palette)};
+    delete aiTexts[a.id];
+  }
+}
 async function updateReference() {
-  const id = art.id;
-  let canvas: HTMLCanvasElement | null = null;
+  const target = art;
   try {
-    canvas = await canvasFromUrl(art.image);
-    if (art.id !== id) return;
-    art.frame = {width: canvas.width, height: canvas.height};
+    const canvas = await canvasFromUrl(target.image);
+    if (art !== target) return;
     referencePalette = paletteFrom(canvas);
-  } catch { referencePalette = []; }
-  if (art.id === id) render();
-
-  if (!canvas || art.annotated) return;
-  if (id in refCache) {
-    const cached = refCache[id];
-    if (cached) { art.reference = cached; art.annotated = true; }
-    if (art.id === id) render();
-    return;
-  }
-  toast('正在用同一模型识别这幅画的参考点…');
-  try {
-    const r = await detect(canvas);
-    if (art.id !== id || art.annotated) return;
-    const pose = r.poses && r.poses[0];
-    const pts = pose ? (Object.fromEntries(pose.map((p, i) => [i, p])) as Points) : null;
-    if (pts && pts[11] && pts[12]) {
-      art.reference = pts; art.annotated = true; refCache[id] = pts;
-      toast('已识别参考点，可以比较姿态了');
-    } else {
-      refCache[id] = null;
-      toast('这幅画没有识别到人物，暂不比较姿态');
-    }
-    saveRefs();
   } catch {
-    refCache[id] = null; saveRefs();
+    if (art !== target) return;
+    referencePalette = [];
   }
-  if (art.id === id) render();
+  refreshAttempts();
+  render();
 }
 async function createAttempt(blob: Blob, filename: string, provenance: Attempt['provenance'], mirrored = false): Promise<Attempt> {
   const canvas = await decodePhoto(blob, mirrored); const palette = paletteFrom(canvas); let analysis: Analysis;
   try {
-    const result = await detect(canvas);
+    const result = await detectPhoto(canvas);
     if (result.poses.length === 0) analysis = emptyAnalysis('no-person', '没有找到清晰的人物。请让一位人物的肩膀和手臂完整入镜，改善光线后再试。');
     else if (result.poses.length > 1) analysis = emptyAnalysis('multiple-people', '识别到多个人物。请使用只有一位人物的照片，避免误把别人的姿态用于比较。');
     else {
       const points: Points = Object.fromEntries(result.poses[0].map((p, i) => [i, p]));
       const cmp = comparePose(art.reference, art.frame, points, {width: canvas.width, height: canvas.height});
-      analysis = art.annotated ? {...cmp, palette, inferenceMs: result.inferenceMs}
-        : {...cmp, status: 'partial', reason: '这幅画还没有标注参考点，暂不比较姿态；配色与观察仍可使用。', poseError: null, composition: null, advice: [], palette, inferenceMs: result.inferenceMs};
-      analysis.extras = computeExtras(art.reference, points, referencePalette, palette);
+      analysis = {...cmp, palette, inferenceMs: result.inferenceMs, extras: computeExtras(points, canvas, palette)};
     }
     analysis.inferenceMs = result.inferenceMs;
   } catch (error) {

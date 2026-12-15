@@ -5,9 +5,21 @@
   "width": 1440,
   "height": 900,
   "frameRate": "25/1",
-  "bytes": 9327580,
+  "bytes": 11877311,
   "recordedAttempts": [
     "ok",
     "ok"
-  ]
+  ],
+  "unchangedVideoStreamSha256": "c35d18ae66d657ac657bcb3df076f05a9759cc1c7f09ff5fb0eb90eee4dddf99",
+  "audio": {
+    "codec": "aac",
+    "channels": 2,
+    "sampleRateHz": 48000,
+    "durationSeconds": 108.0,
+    "integratedLUFS": -16.6,
+    "truePeakDbTP": -2.8,
+    "narrationSegments": 15,
+    "language": "zh-CN",
+    "music": "Original synthesized piano accompaniment"
+  }
 }

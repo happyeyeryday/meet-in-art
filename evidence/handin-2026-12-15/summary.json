@@ -11,20 +11,32 @@
     "width": 1440,
     "height": 900,
     "frameRate": "25/1",
-    "bytes": 9327580,
+    "bytes": 11877311,
     "recordedAttempts": [
       "ok",
       "ok"
-    ]
+    ],
+    "unchangedVideoStreamSha256": "c35d18ae66d657ac657bcb3df076f05a9759cc1c7f09ff5fb0eb90eee4dddf99",
+    "audio": {
+      "codec": "aac",
+      "channels": 2,
+      "sampleRateHz": 48000,
+      "durationSeconds": 108.0,
+      "integratedLUFS": -16.6,
+      "truePeakDbTP": -2.8,
+      "narrationSegments": 15,
+      "language": "zh-CN",
+      "music": "Original synthesized piano accompaniment"
+    }
   },
   "videoKeyframesVisuallyChecked": true,
-  "htmlChecks": 14,
+  "htmlChecks": 57,
   "htmlOffline": true,
   "files": [
     {
       "file": "朱昭荣+宋琪语_与画相逢_作品体验.html",
-      "bytes": 40762770,
-      "sha256": "e311d04cd6d7ec14514aa6508b8a6c7d68361bd32f11b290b38a2273947932ff"
+      "bytes": 40785367,
+      "sha256": "1a4f9bf24ff87134c4a9a5e8ea2548154d47f94238e016b97f9c9f2a69501353"
     },
     {
       "file": "朱昭荣+宋琪语_与画相逢_作业介绍.pptx",
@@ -38,23 +50,26 @@
     },
     {
       "file": "朱昭荣+宋琪语_与画相逢_作品录屏.mp4",
-      "bytes": 9327580,
-      "sha256": "84c5e8760525b35631db74b539eedac9bd3236d3f36635ad3d361809346b5c20"
+      "bytes": 11877311,
+      "sha256": "5ef22899a03374ddce0a5f87dd0c95759e9347dc8ef6f52f881016c10df35356"
     },
     {
       "file": "朱昭荣+宋琪语_与画相逢_提交说明.txt",
-      "bytes": 1288,
-      "sha256": "9eae93ffa229a2489fd0e96ad35227e2545d5ddb27487971fb4b585055b64a73"
+      "bytes": 1389,
+      "sha256": "d995847309ace4ad9e1e50e86b0e1ce40de151a66f1871f0d4f1636c197c4502"
     }
   ],
   "package": {
     "file": "朱昭荣+宋琪语_与画相逢_提交材料.zip",
-    "bytes": 45329514,
-    "files": 5
+    "bytes": 47843173,
+    "files": 5,
+    "sha256": "021dc40baf6faaef96d3c6d7be1827d294f7d5c5014ff91b94c2e9f89c30550c"
   },
   "limitations": [
     "Single-file app checked in Chrome on Linux; use a recent Chrome or Edge.",
     "Optional external AI text review is disabled in the single-file app.",
     "No human learning-effect study."
-  ]
+  ],
+  "bodyReferences": 28,
+  "portraitReferences": 14
 }
