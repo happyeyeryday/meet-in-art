@@ -1,27 +1,24 @@
-# 当前作业材料
+# 当前作业提交材料
 
-更新时间：2026-11-23。
+2026-12-15：按老师要求补齐用户定位、素材与数据库、界面设计，并提供直接打开的 HTML 与新版短录屏。
+
+**请使用 [提交版目录](提交版/)**，所有文件均以“朱昭荣+宋琪语_与画相逢”命名：
 
 | 材料 | 用途 |
 | --- | --- |
-| **[与画相逢-作业介绍.pptx](与画相逢-作业介绍.pptx)** | 最新 17 页演示，可用 PowerPoint / WPS 编辑与放映 |
-| **[与画相逢-作业介绍.pdf](与画相逢-作业介绍.pdf)** | 同一份 PPT 的 PDF，方便在线预览和提交 |
-| [仓库启动与使用说明](../README.md) | 老师下载源码后本地体验，无需 API 或 npm 安装 |
+| [作品体验 HTML](提交版/朱昭荣+宋琪语_与画相逢_作品体验.html) | 下载后用 Chrome / Edge 直接打开，无需 Node.js、API 或网络 |
+| [作业介绍 PPT](提交版/朱昭荣+宋琪语_与画相逢_作业介绍.pptx) | 20 页可编辑演示 |
+| [对应 PDF](提交版/朱昭荣+宋琪语_与画相逢_作业介绍.pdf) | 同一份 20 页 PPT 的原生 PowerPoint 导出 |
+| [作品录屏 MP4](提交版/朱昭荣+宋琪语_与画相逢_作品录屏.mp4) | 新版地图、仿拍与护照的实际操作录屏 |
 
-新版覆盖选题来源、六时期与 40 件探索作品、探索地图、创作室、艺术护照、项目价值与不足。PPT 保持用户提供的原文件内容；PDF 使用 Microsoft PowerPoint 原生导出，均为 17 页。
+HTML 文件约 39 MB，包含完整图片、字体与真实姿态模型。GitHub 文件预览不会运行网页，请使用“Download raw file”保存后在浏览器打开。它保留地图、上传、真实本地分析、保存、导出和护照，关闭可选在线点评。
 
-## 旧版归档
+## 历史归档
 
-[archive/2026-11-02](archive/2026-11-02/) 保存旧的 12 页 PPT、对应 PDF、约 5 分钟讲稿和版式源文件。它们描述最初的三画仿拍版本，不是当前答辩入口。
+- [2026-11-02](archive/2026-11-02/)：旧 12 页 PPT/PDF、讲稿和约 2 分 38 秒 WebM。
+- [2026-11-23](archive/2026-11-23/)：旧 17 页《与画相逢-作业介绍》PPT/PDF。
+- 原报告和旧 Release 保留作历史资料，不作为这次新版作业的主要入口。
 
-本目录中的原报告、原录屏和 v1.0.3 发布包同样对应旧版，保留作历史记录；如只提交 PPT 与链接，使用上表的当前材料即可。
+## 维护材料
 
-## 再次导出 PDF
-
-在安装了 Microsoft PowerPoint 的 Windows 上，从仓库根目录运行：
-
-```powershell
-powershell -NoProfile -File tools/export_presentation.ps1 -InputPptx "deliverables/与画相逢-作业介绍.pptx" -OutputPdf "deliverables/与画相逢-作业介绍.pdf"
-```
-
-也可以在 PowerPoint / WPS 中打开新版 PPT，选择“导出 → PDF”。旧工具 `tools/build_documents.py` 只生成旧版演示到归档目录，不会覆盖当前演示。
+`tools/update_handin_slides.py` 基于归档中的 17 页演示生成补充后的 20 页版；`tools/export_presentation.ps1` 用 Microsoft PowerPoint 导出 PDF；`tools/build_single_html.py` 在构建网页后生成单文件 HTML；`app/scripts/record-handin.mjs` 录制当前提交网页。

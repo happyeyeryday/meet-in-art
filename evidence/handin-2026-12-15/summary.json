@@ -1,0 +1,60 @@
+{
+  "date": "2026-12-15",
+  "pptSlides": 20,
+  "pdfPages": 20,
+  "pdfRenderer": "Microsoft PowerPoint",
+  "newSlidesVisuallyChecked": true,
+  "video": {
+    "passed": true,
+    "durationSeconds": 108.0,
+    "codec": "h264",
+    "width": 1440,
+    "height": 900,
+    "frameRate": "25/1",
+    "bytes": 9327580,
+    "recordedAttempts": [
+      "ok",
+      "ok"
+    ]
+  },
+  "videoKeyframesVisuallyChecked": true,
+  "htmlChecks": 14,
+  "htmlOffline": true,
+  "files": [
+    {
+      "file": "朱昭荣+宋琪语_与画相逢_作品体验.html",
+      "bytes": 40762770,
+      "sha256": "e311d04cd6d7ec14514aa6508b8a6c7d68361bd32f11b290b38a2273947932ff"
+    },
+    {
+      "file": "朱昭荣+宋琪语_与画相逢_作业介绍.pptx",
+      "bytes": 5899018,
+      "sha256": "ff3e066be8cf997a0827e26b31fccae719e406c4242cdd8ff0d608b113953510"
+    },
+    {
+      "file": "朱昭荣+宋琪语_与画相逢_作业介绍.pdf",
+      "bytes": 2556195,
+      "sha256": "14280c121f5948cf46d31b14fd029c4bf136a11ca88d3dfe4470ad3a40d83b43"
+    },
+    {
+      "file": "朱昭荣+宋琪语_与画相逢_作品录屏.mp4",
+      "bytes": 9327580,
+      "sha256": "84c5e8760525b35631db74b539eedac9bd3236d3f36635ad3d361809346b5c20"
+    },
+    {
+      "file": "朱昭荣+宋琪语_与画相逢_提交说明.txt",
+      "bytes": 1288,
+      "sha256": "9eae93ffa229a2489fd0e96ad35227e2545d5ddb27487971fb4b585055b64a73"
+    }
+  ],
+  "package": {
+    "file": "朱昭荣+宋琪语_与画相逢_提交材料.zip",
+    "bytes": 45329514,
+    "files": 5
+  },
+  "limitations": [
+    "Single-file app checked in Chrome on Linux; use a recent Chrome or Edge.",
+    "Optional external AI text review is disabled in the single-file app.",
+    "No human learning-effect study."
+  ]
+}

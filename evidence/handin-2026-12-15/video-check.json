@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "durationSeconds": 108.0,
+  "codec": "h264",
+  "width": 1440,
+  "height": 900,
+  "frameRate": "25/1",
+  "bytes": 9327580,
+  "recordedAttempts": [
+    "ok",
+    "ok"
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "mode": "Direct file:// open with external network blocked",
+  "passed": true,
+  "checks": [
+    "six eras and three complete demos",
+    "desperate: two real model results with 33 landmarks",
+    "desperate: AI demonstration labels retained",
+    "PNG comparison exported",
+    "yawning: two real model results with 33 landmarks",
+    "yawning: AI demonstration labels retained",
+    "fifer: two real model results with 33 landmarks",
+    "fifer: AI demonstration labels retained",
+    "three saved sessions appear in passport",
+    "photo, original and sticker can be placed in book",
+    "saved records survive file reload",
+    "book layout survives file reload",
+    "zero external requests",
+    "zero uncaught errors"
+  ],
+  "cases": [
+    {
+      "id": "desperate",
+      "statuses": [
+        "ok",
+        "ok"
+      ],
+      "poseErrors": [
+        0.8870485607184266,
+        0.2892499561660754
+      ],
+      "points": [
+        33,
+        33
+      ]
+    },
+    {
+      "id": "yawning",
+      "statuses": [
+        "ok",
+        "ok"
+      ],
+      "poseErrors": [
+        1.4821109155657872,
+        0.9832443929490184
+      ],
+      "points": [
+        33,
+        33
+      ]
+    },
+    {
+      "id": "fifer",
+      "statuses": [
+        "ok",
+        "ok"
+      ],
+      "poseErrors": [
+        0.6957321129145735,
+        0.676829998465746
+      ],
+      "points": [
+        33,
+        33
+      ]
+    }
+  ],
+  "externalRequests": [],
+  "errors": [],
+  "warnings": [
+    "W1215 03:23:49.299000 2195520 gl_context.cc:1135] OpenGL error checking is disabled",
+    "INFO: Created TensorFlow Lite XNNPACK delegate for CPU.",
+    "W1215 03:23:49.412000 2195520 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.",
+    "W1215 03:23:49.444999 2195520 inference_feedback_manager.cc:121] Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.",
+    "W1215 03:23:49.544999 2195520 landmark_projection_calculator.cc:81] Using NORM_RECT without IMAGE_DIMENSIONS is only supported for the square ROI. Provide IMAGE_DIMENSIONS or use PROJECTION_MATRIX."
+  ]
+}
